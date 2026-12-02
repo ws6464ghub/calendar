@@ -60,6 +60,11 @@
   .day.jqday .l.jq { background: var(--shui); color: #fff; font-weight: 600; border-radius: 99px; padding: 0 7px; }
   .day.jqday.today { box-shadow: inset 0 0 0 2px var(--accent); }
   .day.jqday.sel { background: var(--accent); }
+  .day.sljday { background: rgba(217,179,69,.16); box-shadow: inset 0 0 0 1.5px var(--jin); }
+  .day.sljday .l.slj { background: var(--jin); color: #141414; font-weight: 700; border-radius: 99px; padding: 0 7px; }
+  .day.sljday.today { box-shadow: inset 0 0 0 2px var(--accent); }
+  .day.sljday.sel { background: var(--accent); }
+  .pill.slj { background: var(--jin); color: #141414; font-weight: 600; }
   .day.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
   .day.sel { background: var(--accent); }
   .day.sel .n, .day.sel .l, .day.sel .g { color: #fff !important; }
@@ -229,6 +234,15 @@
     ].forEach(function (p) { if (p) set[p[0] + '-' + p[1]] = 1; });
     return (usCache[y] = set);
   }
+  // 四离日：春分、夏至、秋分、冬至的前一天；四绝日：立春、立夏、立秋、立冬的前一天
+  var SI_LI = { '春分': 1, '夏至': 1, '秋分': 1, '冬至': 1 }, SI_JUE = { '立春': 1, '立夏': 1, '立秋': 1, '立冬': 1 };
+  function siLiJue(y, m, d) {
+    var t = new Date(Date.UTC(y, m - 1, d + 1)), j = Bazi.jieqiOfDay(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate());
+    if (!j) return null;
+    if (SI_LI[j.name]) return { name: '四离', before: j.name };
+    if (SI_JUE[j.name]) return { name: '四绝', before: j.name };
+    return null;
+  }
   function isUsHoliday(y, m, d) { return !!usHolidays(y)[m + '-' + d]; }
   function key(y, m, d) { return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -247,7 +261,10 @@
       var y = dt.getUTCFullYear(), m = dt.getUTCMonth() + 1, d = dt.getUTCDate();
       if (y < 1901 || y > 2099) { html += '<div></div>'; continue; }
       var info = Bazi.dayInfo(y, m, d), cls = 'day', lab, lc = 'l';
+      var slj = siLiJue(y, m, d);
+      if (slj) cls += ' sljday';
       if (info.festival) { lab = info.festival; lc += ' fest'; }
+      else if (slj) { lab = slj.name; lc += ' slj'; }
       else if (info.jieqi) { lab = info.jieqi.name; lc += ' jq'; }
       else if (info.solarFest) { lab = info.solarFest; lc += ' fest'; }
       else lab = info.lunar.day === 1 ? info.lunar.monthCn : info.lunar.dayCn;
@@ -283,6 +300,8 @@
     var tags = '';
     if (info.festival) tags += '<span class="pill red">' + info.festival + '</span>';
     if (info.solarFest) tags += '<span class="pill red">' + info.solarFest + '</span>';
+    var slj = siLiJue(S.y, S.m, S.d);
+    if (slj) tags += '<span class="pill slj">' + slj.name + '日（' + slj.before + '前一日）</span>';
     if (info.jieqi) tags += '<span class="pill">' + info.jieqi.name + ' ' + info.jieqi.time + '</span>';
     var cols = showHour ? ['年柱', '月柱', '日柱', '时柱'] : ['年柱', '月柱', '日柱'];
     var cut = function (a) { return showHour ? a : a.slice(0, 3); };
