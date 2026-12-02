@@ -43,6 +43,10 @@
   .day.wkd .n { color: var(--accent); }
   .day .l.jq { color: var(--shui); }
   .day .l.fest { color: var(--accent); }
+  .day.jqday { background: rgba(91,155,224,.16); box-shadow: inset 0 0 0 1.5px var(--shui); }
+  .day.jqday .l.jq { background: var(--shui); color: #fff; font-weight: 600; border-radius: 99px; padding: 0 7px; }
+  .day.jqday.today { box-shadow: inset 0 0 0 2px var(--accent); }
+  .day.jqday.sel { background: var(--accent); }
   .day.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
   .day.sel { background: var(--accent); }
   .day.sel .n, .day.sel .l, .day.sel .g { color: #fff !important; }
@@ -200,6 +204,7 @@
       else if (info.jieqi) { lab = info.jieqi.name; lc += ' jq'; }
       else if (info.solarFest) { lab = info.solarFest; lc += ' fest'; }
       else lab = info.lunar.day === 1 ? info.lunar.monthCn : info.lunar.dayCn;
+      if (info.jieqi) cls += ' jqday';
       if (m !== S.m) cls += ' other';
       if (dt.getUTCDay() === 0 || dt.getUTCDay() === 6) cls += ' wkd';
       if (y === ty && m === tm && d === td) cls += ' today';
