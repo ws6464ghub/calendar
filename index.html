@@ -110,6 +110,22 @@
   .cg-box p { margin: 2px 0; font-size: 13px; line-height: 1.8; }
   .cg-box p b { font-weight: 500; color: var(--muted); margin-right: 6px; }
   footer { text-align: center; font-size: 11px; color: #c4c2bb; margin-top: 18px; }
+
+  /* ---- 深色主题 (dark theme) ---- */
+  :root {
+    color-scheme: dark;
+    --bg: #141414; --card: #1f1f1f; --ink: #ececea; --muted: #8e8c86; --line: #333331;
+    --accent: #e0584a; --accent-soft: #3a2220;
+    --mu: #5fbf7e; --huo: #ec6a55; --tu: #c99a5b; --jin: #d9b345; --shui: #5b9be0;
+  }
+  .card { box-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  .nav button, .pill, table.pz .ss { color: #b5b3ad; }
+  .day .g, .box .none, footer { color: #66645f; }
+  .shichen button.on, .tog { color: #141414; }
+  .shichen button.on i { color: #555; }
+  .tog.off { background: var(--card); }
+  textarea { background: #181818; color: var(--ink); }
+  textarea:focus { border-color: #4a4946; background: #1b1b1b; }
 </style>
 </head>
 <body>
