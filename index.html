@@ -19,7 +19,7 @@
   header h1 { font-size: 18px; font-weight: 600; letter-spacing: 2px; margin: 0; }
   header h1 span { color: var(--muted); font-weight: 400; margin-left: 6px; }
   .grid { display: grid; grid-template-columns: 440px 1fr; gap: 20px; align-items: start; }
-  @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+  @media (max-width: 960px) { .grid { grid-template-columns: minmax(0, 1fr); } }
   .notes-card { grid-column: 1 / -1; }
   .notes-card .label { margin-top: 0; }
   .daystep { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; }
@@ -37,13 +37,13 @@
   .nav button { width: 32px; height: 32px; border-radius: 8px; font-size: 16px; color: #555; }
   .nav button:hover { background: var(--bg); }
   .nav button.today { width: auto; padding: 0 10px; font-size: 13px; }
-  .week, .days { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .week, .days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
   .week div { text-align: center; font-size: 12px; color: var(--muted); padding: 6px 0; }
   .week div:first-child, .week div:last-child { color: var(--accent); }
-  .day { position: relative; aspect-ratio: 1 / 1.05; border-radius: 10px; display: flex; flex-direction: column;
+  .day { position: relative; width: 100%; min-width: 0; padding: 0; aspect-ratio: 1 / 1.05; border-radius: 10px; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 1px; transition: background .12s; }
   .day:hover { background: var(--bg); }
-  .day .n { font-size: 17px; font-weight: 500; line-height: 1.2; }
+  .day .n { position: relative; font-size: 17px; font-weight: 500; line-height: 1.2; }
   .day .l { font-size: 11px; color: var(--muted); }
   .day .g { font-size: 10px; color: #c4c2bb; }
   .day.other { opacity: .35; }
@@ -70,6 +70,15 @@
   .day.sel .n, .day.sel .l, .day.sel .g { color: #fff !important; }
   .day .dot { position: absolute; top: 6px; right: 7px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
   .day.sel .dot { background: #fff; }
+  .day .moon { position: absolute; left: 100%; top: 50%; margin: -6px 0 0 1px; width: 12px; height: 12px; fill: #ffd75e; }  /* 初一：月牙；十五：满月 */
+  .day.sel .moon { fill: #fff; }
+  .day:has(.moon) .dot { right: auto; left: 7px; }
+  /* 手机：格子按内容加高，按钮文字不换行 */
+  @media (max-width: 600px) {
+    .wrap { padding: 20px 12px 32px; } .card { padding: 16px 12px; }
+    .day { aspect-ratio: auto; height: 100%; min-height: 66px; padding: 4px 0; }
+    .nav button, .daystep button { white-space: nowrap; } .daystep button { padding: 10px 12px; }
+  }
 
   /* 时辰 */
   .label { font-size: 12px; color: var(--muted); letter-spacing: 1px; margin: 18px 0 8px; }
@@ -243,6 +252,8 @@
     if (SI_JUE[j.name]) return { name: '四绝', before: j.name };
     return null;
   }
+  var MOON = '<svg class="moon" viewBox="0 0 24 24" role="img" aria-label="初一"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
+  var FULL_MOON = '<svg class="moon" viewBox="0 0 24 24" role="img" aria-label="十五"><circle cx="12" cy="12" r="10"/></svg>';
   function isUsHoliday(y, m, d) { return !!usHolidays(y)[m + '-' + d]; }
   function key(y, m, d) { return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -275,7 +286,7 @@
       if (y === S.y && m === S.m && d === S.d) cls += ' sel';
       html += '<button class="' + cls + '" data-d="' + y + ',' + m + ',' + d + '">' +
         (notes[key(y, m, d)] ? '<span class="dot"></span>' : '') +
-        '<span class="n' + (isUsHoliday(y, m, d) ? ' usx" title="美股休市' : '') + '">' + d + '</span><span class="' + lc + '">' + lab + '</span><span class="g">' + info.rgz + '</span></button>';
+        '<span class="n' + (isUsHoliday(y, m, d) ? ' usx" title="美股休市' : '') + '">' + d + (info.lunar.day === 1 ? MOON : info.lunar.day === 15 ? FULL_MOON : '') + '</span><span class="' + lc + '">' + lab + '</span><span class="g">' + info.rgz + '</span></button>';
     }
     $('days').innerHTML = html;
   }
