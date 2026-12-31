@@ -77,6 +77,7 @@
   @media (max-width: 600px) {
     .wrap { padding: 20px 12px 32px; } .card { padding: 16px 12px; }
     .day { aspect-ratio: auto; height: 100%; min-height: 66px; padding: 4px 0; }
+    textarea { font-size: 16px; }  /* 小于16px时 iPhone 会自动放大页面 */
     .nav button, .daystep button { white-space: nowrap; } .daystep button { padding: 10px 12px; }
   }
 
@@ -95,6 +96,17 @@
   .notefoot { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 6px; }
   .notefoot button { font-size: 12px; color: var(--muted); }
   .notefoot button:hover { color: var(--ink); }
+  .notes-card:not(.is-owner) .owner { display: none; }
+  .is-owner #noteView { display: none; }
+  #noteView { font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #noteView.none { color: var(--muted); }
+  #keyInput { width: 100%; margin-top: 10px; padding: 12px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: #181818; color: var(--ink); }
+  .savebtn:disabled { opacity: .6; }
+  .savebtn { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; }
+  .nl { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-top: 8px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
+  .nl.on { border-color: var(--accent); }
+  .nl b { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
+  .nl span { display: block; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
   /* 详情 */
   .head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
@@ -192,12 +204,21 @@
 
     <section class="card notes-card">
       <div class="label">备注</div>
-      <textarea id="note" placeholder="记录当日的推算、心得……（自动保存）"></textarea>
-      <div class="notefoot">
-        <span id="saved"></span>
-        <span><button id="exp">导出</button> · <button id="imp">导入</button></span>
+      <div id="noteView"></div>
+      <div class="owner">
+        <textarea id="note" placeholder="记录当日的推算、心得……（按“保存”后所有人可见）"></textarea>
+        <button id="saveNote" class="savebtn">保存</button>
       </div>
+      <div class="notefoot">
+        <span id="saved" role="status"></span>
+        <span><span class="owner"><button id="exp">导出</button> · <button id="imp">导入</button> · </span><button id="keyBtn">本人登录</button></span>
+      </div>
+      <form id="keyForm" hidden>
+        <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 GitHub 钥匙（只存在这台设备）" aria-label="GitHub 钥匙">
+        <button class="savebtn">确定</button>
+      </form>
       <input type="file" id="file" accept=".json" hidden>
+      <div id="noteList"></div>
     </section>
   </div>
   <footer>本地计算 · 北京时间 · 1901–2099</footer>
@@ -209,12 +230,22 @@
 (function () {
   var WEEK = '日一二三四五六';
   var CN = '〇一二三四五六七八九';
-  var NOTE_KEY = 'wnl-notes', HOUR_KEY = 'wnl-show-hour';
+  var DRAFT_KEY = 'wnl-drafts', TOKEN_KEY = 'wnl-gh-token', HOUR_KEY = 'wnl-show-hour';
   var showHour = localStorage.getItem(HOUR_KEY) !== '0';  // 时柱显示开关，默认显示，记住上次选择
   var now = new Date();
   var S = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate(), sc: Math.floor((now.getHours() + 1) / 2) % 12 };
   var notes = {};
-  try { notes = JSON.parse(localStorage.getItem(NOTE_KEY) || '{}'); } catch (e) {}
+  // 备注公开存放在 GitHub 仓库的 notes 分支（notes.json）；草稿和钥匙只留在本机
+  var API = 'https://api.github.com/repos/ws6464ghub/calendar/contents/notes.json';
+  var RAW = 'https://raw.githubusercontent.com/ws6464ghub/calendar/notes/notes.json';
+  var drafts = {}, token = '';
+  try {
+    token = localStorage.getItem(TOKEN_KEY) || '';
+    // 旧版只存在本机的备注（wnl-notes）当作草稿，不会自动公开
+    drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || localStorage.getItem('wnl-notes') || '{}');
+  } catch (e) {}
+  function hasDraft(k) { return !!token && Object.prototype.hasOwnProperty.call(drafts, k); }
+  function noteText(k) { return hasDraft(k) ? drafts[k] : notes[k] || ''; }
 
   function $(id) { return document.getElementById(id); }
 
@@ -285,7 +316,7 @@
       if (y === ty && m === tm && d === td) cls += ' today';
       if (y === S.y && m === S.m && d === S.d) cls += ' sel';
       html += '<button class="' + cls + '" data-d="' + y + ',' + m + ',' + d + '">' +
-        (notes[key(y, m, d)] ? '<span class="dot"></span>' : '') +
+        (noteText(key(y, m, d)) ? '<span class="dot"></span>' : '') +
         '<span class="n' + (isUsHoliday(y, m, d) ? ' usx" title="美股休市' : '') + '">' + d + (info.lunar.day === 1 ? MOON : info.lunar.day === 15 ? FULL_MOON : '') + '</span><span class="' + lc + '">' + lab + '</span><span class="g">' + info.rgz + '</span></button>';
     }
     $('days').innerHTML = html;
@@ -344,8 +375,21 @@
 
   function renderNote() {
     $('stepDate').textContent = S.y + '年' + S.m + '月' + S.d + '日 星期' + WEEK[new Date(Date.UTC(S.y, S.m - 1, S.d)).getUTCDay()];
-    $('note').value = notes[key(S.y, S.m, S.d)] || '';
-    $('saved').textContent = '';
+    var k = key(S.y, S.m, S.d), v = noteText(k), box = $('noteView');
+    document.querySelector('.notes-card').classList.toggle('is-owner', !!token);
+    $('keyBtn').textContent = token ? '退出登录' : '本人登录';
+    if ($('note').value !== v) $('note').value = v;
+    box.textContent = v || '当日没有备注'; box.className = v ? '' : 'none';
+    $('saved').textContent = hasDraft(k) ? '未保存（只有你看得到）' : '';
+    renderNoteList();
+  }
+  function renderNoteList() {
+    var ks = Object.keys(token ? Object.assign({}, notes, drafts) : notes).filter(noteText).sort().reverse(), cur = key(S.y, S.m, S.d);
+    $('noteList').innerHTML = ks.length ? '<div class="label" style="margin-top:18px">已保存的备注（' + ks.length + '）</div>' + ks.map(function (k) {
+      var p = k.split('-').map(Number);
+      return '<button class="nl' + (k === cur ? ' on' : '') + '" data-k="' + k + '"><b>' + p[0] + '年' + p[1] + '月' + p[2] + '日 星期' +
+        WEEK[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] + (hasDraft(k) ? ' · 未保存' : '') + '</b><span>' + esc(noteText(k)) + '</span></button>';
+    }).join('') : '';
   }
   function renderAll() { clampYear(); if (S.d > daysIn(S.y, S.m)) S.d = daysIn(S.y, S.m); renderCalendar(); renderShichen(); renderDetail(); renderNote(); }
 
@@ -371,24 +415,102 @@
     S.sc = +b.dataset.i; renderShichen(); renderDetail();
   };
   document.addEventListener('keydown', function (e) {
-    if (e.target.tagName === 'TEXTAREA') return;
+    if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
     var step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     if (!step) return;
     e.preventDefault();
     var t = new Date(Date.UTC(S.y, S.m - 1, S.d + step)); S.y = t.getUTCFullYear(); S.m = t.getUTCMonth() + 1; S.d = t.getUTCDate(); renderAll();
   });
 
-  var timer;
+  function storeDrafts() {
+    try { localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); return true; } catch (e) { return false; }
+  }
+  function cleanNotes(o) {
+    var r = {};
+    if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('备注文件格式不正确');
+    for (var k in o) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'string') r[k] = o[k];
+    return r;
+  }
+  function ghError(status) {
+    var e = new Error(status === 401 ? '钥匙无效或已过期，请重新登录' : status === 403 || status === 404 ? '这把钥匙没有写入权限' : 'GitHub 出错（' + status + '）');
+    e.status = status; return e;
+  }
+  // 读取最新备注，返回 { notes, sha }；文件不存在时为空
+  async function fetchNotes(auth) {
+    var h = { Accept: 'application/vnd.github+json' };
+    if (auth) h.Authorization = 'Bearer ' + auth;
+    var r = await fetch(API + '?ref=notes', { headers: h, cache: 'no-store' });
+    if (r.status === 404) return { notes: {}, sha: null };
+    if (!r.ok) throw ghError(r.status);
+    var j = await r.json();
+    if (!j.content && j.size) throw new Error('备注文件太大');
+    return { notes: cleanNotes(JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g, '')))))), sha: j.sha };
+  }
+  var version = 0;  // 保存成功后作废更早发出的读取
+  async function loadNotes() {
+    var v = version, got;
+    try { got = (await fetchNotes('')).notes; }
+    catch (e) {
+      try { var r = await fetch(RAW, { cache: 'no-store' }); if (!r.ok) throw 0; got = cleanNotes(await r.json()); }
+      catch (x) { if (v === version) $('saved').textContent = '暂时读不到备注，请稍后刷新'; return; }
+    }
+    if (v !== version) return;
+    notes = got; renderCalendar(); renderNote();
+  }
+  // 只改当天这一条，其余以 GitHub 上最新的为准；遇到冲突就重读再试
+  async function publish(k, text) {
+    for (var i = 0; ; i++) {
+      var cur = await fetchNotes(token);
+      if (text.trim()) cur.notes[k] = text; else delete cur.notes[k];
+      var body = { message: '备注 ' + k, branch: 'notes', content: btoa(unescape(encodeURIComponent(JSON.stringify(cur.notes, null, 2)))) };
+      if (cur.sha) body.sha = cur.sha;
+      var r = await fetch(API, { method: 'PUT', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
+      if (r.ok) return cur.notes;
+      if (r.status !== 409 || i >= 3) throw ghError(r.status);
+      await new Promise(function (f) { setTimeout(f, 500 * (i + 1)); });
+    }
+  }
   $('note').oninput = function () {
-    var k = key(S.y, S.m, S.d), v = this.value;
-    if (v.trim()) notes[k] = v; else delete notes[k];
-    clearTimeout(timer);
-    timer = setTimeout(function () {
-      localStorage.setItem(NOTE_KEY, JSON.stringify(notes));
-      $('saved').textContent = '已保存';
-      renderCalendar();
-    }, 400);
+    drafts[key(S.y, S.m, S.d)] = this.value;
+    $('saved').textContent = storeDrafts() ? '未保存（只有你看得到）' : '未保存';
+    renderCalendar(); renderNoteList();
   };
+  $('saveNote').onclick = async function () {
+    var b = this, k = key(S.y, S.m, S.d), text = $('note').value, msg;
+    b.disabled = true; b.textContent = '保存中……';
+    try {
+      notes = await publish(k, text); version++;
+      if (drafts[k] === text) { delete drafts[k]; storeDrafts(); }
+      renderCalendar(); renderNote(); msg = '已保存，所有人可见';
+    } catch (e) { msg = '没有保存：' + (e.status ? e.message : e instanceof TypeError ? '网络连接失败' : e.message); }
+    b.disabled = false; b.textContent = '保存';
+    if (k === key(S.y, S.m, S.d)) $('saved').textContent = msg; else alert(k + ' ' + msg);
+  };
+  $('keyBtn').onclick = function () {
+    if (!token) { $('keyForm').hidden = !$('keyForm').hidden; if (!$('keyForm').hidden) $('keyInput').focus(); return; }
+    if (!confirm('退出后这台设备不能再写备注，需要重新粘贴钥匙。确定退出？')) return;
+    token = ''; try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+    renderCalendar(); renderNote();
+  };
+  $('keyForm').onsubmit = async function (e) {
+    e.preventDefault();
+    var t = $('keyInput').value.trim(); if (!t) return;
+    $('saved').textContent = '检查中……';
+    try {
+      var r = await fetch('https://api.github.com/user', { headers: { Authorization: 'Bearer ' + t }, cache: 'no-store' });
+      if (!r.ok) throw ghError(r.status);
+      if ((await r.json()).login !== 'ws6464ghub') throw new Error('这不是本人的钥匙');
+    } catch (x) { $('saved').textContent = x instanceof TypeError ? '网络连接失败' : x.message; return; }
+    token = t; $('keyInput').value = ''; this.hidden = true;
+    var kept = true; try { localStorage.setItem(TOKEN_KEY, t); } catch (x) { kept = false; }
+    renderCalendar(); renderNote(); $('saved').textContent = kept ? '已登录' : '已登录（浏览器不允许存储，下次要重新登录）';
+  };
+  $('noteList').onclick = function (e) {
+    var b = e.target.closest('.nl'); if (!b) return;
+    var p = b.dataset.k.split('-').map(Number); S.y = p[0]; S.m = p[1]; S.d = p[2]; renderAll();
+  };
+  // 回到页面时读取最新备注
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) loadNotes(); });
   $('exp').onclick = function () {
     var blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -401,14 +523,15 @@
     rd.onload = function () {
       try {
         var o = JSON.parse(rd.result), n = 0;
-        for (var k in o) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'string') { notes[k] = o[k]; n++; }
-        localStorage.setItem(NOTE_KEY, JSON.stringify(notes)); renderAll(); $('saved').textContent = '已导入 ' + n + ' 条';
+        for (var k in o) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'string') { drafts[k] = o[k]; n++; }
+        storeDrafts(); renderAll(); $('saved').textContent = '已导入 ' + n + ' 条草稿，请逐条保存';
       } catch (e) { alert('文件格式不正确'); }
     };
     rd.readAsText(f); this.value = '';
   };
 
   renderAll();
+  loadNotes();
 })();
 </script>
 </body>
