@@ -107,12 +107,15 @@
   #verdict { padding: 2px 10px; border-radius: 99px; font-weight: 600; color: #141414; }
   #verdict:empty { display: none; }
   #verdict.right { background: var(--mu); } #verdict.wrong { background: var(--huo); }
-  .vbtns { display: flex; gap: 10px; width: 100%; }
-  .vbtns button { flex: 1; padding: 11px; border-radius: 10px; border: 1.5px solid; font-size: 15px; font-weight: 600; }
-  .vbtns [data-v=right] { color: var(--mu); } .vbtns [data-v=wrong] { color: var(--huo); }
-  .vbtns [data-v=right].on { background: var(--mu); border-color: var(--mu); color: #141414; }
-  .vbtns [data-v=wrong].on { background: var(--huo); border-color: var(--huo); color: #141414; }
-  .vbtns button:disabled { opacity: .6; }
+  /* 备注框占三分之二，右侧三分之一是对错单选 */
+  .noterow { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+  .noterow textarea { display: block; }
+  .vbtns { display: flex; flex-direction: column; gap: 8px; }
+  .vbtns label { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 1.5px solid; border-radius: 10px; font-size: 15px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+  .vbtns input { width: 18px; height: 18px; margin: 0; accent-color: currentColor; cursor: inherit; }
+  .vbtns .right { color: var(--mu); } .vbtns .wrong { color: var(--huo); }
+  .vbtns .right:has(:checked) { background: rgba(95,191,126,.18); } .vbtns .wrong:has(:checked) { background: rgba(236,106,85,.18); }
+  .vbtns label:has(:disabled) { opacity: .4; cursor: default; }
   .savebtn:disabled { opacity: .6; }
   .savebtn { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; }
 
@@ -214,26 +217,27 @@
       <div class="label">备注</div>
       <div id="noteView"></div>
       <div class="owner">
-        <textarea id="note" placeholder="记录当日的推算、心得……（按“保存”后所有人可见）"></textarea>
-        <button id="saveNote" class="savebtn">保存</button>
+        <div class="noterow">
+          <textarea id="note" placeholder="记录当日的推算、心得……（按“保存”后所有人可见）"></textarea>
+          <div class="vbtns" role="radiogroup" aria-label="备注对错">
+            <label class="right"><input type="radio" name="verdict" value="right"> 正确</label>
+            <label class="wrong"><input type="radio" name="verdict" value="wrong"> 错误</label>
+          </div>
+        </div>
       </div>
       <div id="noteMeta" hidden>
         <span id="noteDate"></span>
         <span id="verdict"></span>
-        <div class="owner vbtns">
-          <button data-v="right">✓ 正确</button>
-          <button data-v="wrong">✗ 错误</button>
-        </div>
       </div>
       <div class="notefoot">
         <span id="saved" role="status"></span>
-        <span><span class="owner"><button id="exp">导出</button> · <button id="imp">导入</button> · </span><button id="keyBtn">本人登录</button></span>
+        <button id="keyBtn">本人登录</button>
       </div>
       <form id="keyForm" hidden>
         <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="粘贴 GitHub 钥匙（只存在这台设备）" aria-label="GitHub 钥匙">
         <button class="savebtn">确定</button>
       </form>
-      <input type="file" id="file" accept=".json" hidden>
+      <button id="saveNote" class="savebtn owner">保存</button>
     </section>
   </div>
   <footer>本地计算 · 北京时间 · 1901–2099</footer>
@@ -403,11 +407,11 @@
   // 写下日期与对错：只针对已保存的备注
   function renderMeta() {
     var k = key(S.y, S.m, S.d), m = meta[k] || {}, has = !!notes[k];
-    $('noteMeta').hidden = !has || (!token && !m.t && !m.v);
+    $('noteMeta').hidden = !has || !(m.t || (!token && m.v));
     $('noteDate').textContent = (m.t ? '写于 ' + cnDate(m.t) : '') + (m.e ? ' · 修改于 ' + cnDate(m.e) : '');
     $('verdict').className = m.v || ''; $('verdict').textContent = m.v === 'right' ? '✓ 正确' : m.v === 'wrong' ? '✗ 错误' : '';
-    document.querySelectorAll('.vbtns button').forEach(function (b) {
-      b.classList.toggle('on', b.dataset.v === m.v); b.setAttribute('aria-pressed', b.dataset.v === m.v);
+    document.querySelectorAll('.vbtns input').forEach(function (b) {
+      b.checked = b.value === m.v; b.disabled = busy || !has;  // 先保存备注，才能选对错
     });
   }
   function renderAll() { clampYear(); if (S.d > daysIn(S.y, S.m)) S.d = daysIn(S.y, S.m); renderCalendar(); renderShichen(); renderDetail(); renderNote(); }
@@ -503,20 +507,21 @@
     }
   }
   function failText(e) { return '没有保存：' + (e.status ? e.message : e instanceof TypeError ? '网络连接失败' : e.message); }
-  var busy = false;  // 一次只保存一项
-  function setBusy(on) { busy = on; document.querySelectorAll('#saveNote, .vbtns button').forEach(function (b) { b.disabled = on; }); }
+  var busy;  // 一次只保存一项
+  function setBusy(on) { busy = on; $('saveNote').disabled = on; renderMeta(); }
   document.querySelector('.vbtns').onclick = async function (e) {
-    var b = e.target.closest('button'); if (!b || busy) return;
-    var k = key(S.y, S.m, S.d), v = b.classList.contains('on') ? '' : b.dataset.v, msg;  // 再按一次取消
+    var b = e.target; if (b.name !== 'verdict' || busy) return;
+    var k = key(S.y, S.m, S.d), v = (meta[k] || {}).v === b.value ? '' : b.value, msg;  // 再按一次取消
     setBusy(true); $('saved').textContent = '保存中……';
     try {
       await publish(k, function (n, m) {
         if (!n[k]) throw new Error('这条备注已不存在');
         m[k] = m[k] || {}; if (v) m[k].v = v; else delete m[k].v;
       });
-      renderCalendar(); renderNote(); msg = v ? '已标记为' + (v === 'right' ? '正确' : '错误') : '已取消标记';
+      renderCalendar(); renderNote();  // 成功时不提示，单选按钮已显示结果
     } catch (x) { msg = failText(x); }
     setBusy(false);
+    if (!msg) return;
     if (k === key(S.y, S.m, S.d)) $('saved').textContent = msg; else alert(k + ' ' + msg);
   };
   $('note').oninput = function () {
@@ -563,25 +568,6 @@
   };
   // 回到页面时读取最新备注
   document.addEventListener('visibilitychange', function () { if (!document.hidden) loadNotes(); });
-  $('exp').onclick = function () {
-    var blob = new Blob([JSON.stringify(Object.assign({}, notes, { _meta: meta }), null, 2)], { type: 'application/json' });
-    var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
-    a.download = '万年历备注-' + key(now.getFullYear(), now.getMonth() + 1, now.getDate()) + '.json'; a.click();
-  };
-  $('imp').onclick = function () { $('file').click(); };
-  $('file').onchange = function () {
-    var f = this.files[0]; if (!f) return;
-    var rd = new FileReader();
-    rd.onload = function () {
-      try {
-        var o = JSON.parse(rd.result), n = 0;
-        for (var k in o) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'string') { drafts[k] = o[k]; n++; }
-        storeDrafts(); renderAll(); $('saved').textContent = '已导入 ' + n + ' 条草稿，请逐条保存';
-      } catch (e) { alert('文件格式不正确'); }
-    };
-    rd.readAsText(f); this.value = '';
-  };
-
   renderAll();
   loadNotes();
 })();
