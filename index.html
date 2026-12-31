@@ -101,12 +101,20 @@
   #noteView { font-size: 15px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
   #noteView.none { color: var(--muted); }
   #keyInput { width: 100%; margin-top: 10px; padding: 12px; font: inherit; font-size: 16px; border-radius: 10px; border: 1px solid var(--line); background: #181818; color: var(--ink); }
+  #noteMeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+  #noteMeta[hidden] { display: none; }
+  .is-owner #verdict { display: none; }
+  #verdict { padding: 2px 10px; border-radius: 99px; font-weight: 600; color: #141414; }
+  #verdict:empty { display: none; }
+  #verdict.right { background: var(--mu); } #verdict.wrong { background: var(--huo); }
+  .vbtns { display: flex; gap: 10px; width: 100%; }
+  .vbtns button { flex: 1; padding: 11px; border-radius: 10px; border: 1.5px solid; font-size: 15px; font-weight: 600; }
+  .vbtns [data-v=right] { color: var(--mu); } .vbtns [data-v=wrong] { color: var(--huo); }
+  .vbtns [data-v=right].on { background: var(--mu); border-color: var(--mu); color: #141414; }
+  .vbtns [data-v=wrong].on { background: var(--huo); border-color: var(--huo); color: #141414; }
+  .vbtns button:disabled { opacity: .6; }
   .savebtn:disabled { opacity: .6; }
   .savebtn { display: block; width: 100%; margin-top: 10px; padding: 12px; border-radius: 10px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 600; }
-  .nl { display: block; width: 100%; text-align: left; padding: 10px 12px; margin-top: 8px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); }
-  .nl.on { border-color: var(--accent); }
-  .nl b { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 3px; }
-  .nl span { display: block; font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 
   /* 详情 */
   .head { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
@@ -209,6 +217,14 @@
         <textarea id="note" placeholder="记录当日的推算、心得……（按“保存”后所有人可见）"></textarea>
         <button id="saveNote" class="savebtn">保存</button>
       </div>
+      <div id="noteMeta" hidden>
+        <span id="noteDate"></span>
+        <span id="verdict"></span>
+        <div class="owner vbtns">
+          <button data-v="right">✓ 正确</button>
+          <button data-v="wrong">✗ 错误</button>
+        </div>
+      </div>
       <div class="notefoot">
         <span id="saved" role="status"></span>
         <span><span class="owner"><button id="exp">导出</button> · <button id="imp">导入</button> · </span><button id="keyBtn">本人登录</button></span>
@@ -218,7 +234,6 @@
         <button class="savebtn">确定</button>
       </form>
       <input type="file" id="file" accept=".json" hidden>
-      <div id="noteList"></div>
     </section>
   </div>
   <footer>本地计算 · 北京时间 · 1901–2099</footer>
@@ -238,7 +253,8 @@
   // 备注公开存放在 GitHub 仓库的 notes 分支（notes.json）；草稿和钥匙只留在本机
   var API = 'https://api.github.com/repos/ws6464ghub/calendar/contents/notes.json';
   var RAW = 'https://raw.githubusercontent.com/ws6464ghub/calendar/notes/notes.json';
-  var drafts = {}, token = '';
+  // meta[日期] = { t: 写下的日期, e: 修改日期, v: 'right' | 'wrong' }，存在 notes.json 的 _meta 里
+  var drafts = {}, meta = {}, token = '';
   try {
     token = localStorage.getItem(TOKEN_KEY) || '';
     // 旧版只存在本机的备注（wnl-notes）当作草稿，不会自动公开
@@ -381,15 +397,18 @@
     if ($('note').value !== v) $('note').value = v;
     box.textContent = v || '当日没有备注'; box.className = v ? '' : 'none';
     $('saved').textContent = hasDraft(k) ? '未保存（只有你看得到）' : '';
-    renderNoteList();
+    renderMeta();
   }
-  function renderNoteList() {
-    var ks = Object.keys(token ? Object.assign({}, notes, drafts) : notes).filter(noteText).sort().reverse(), cur = key(S.y, S.m, S.d);
-    $('noteList').innerHTML = ks.length ? '<div class="label" style="margin-top:18px">已保存的备注（' + ks.length + '）</div>' + ks.map(function (k) {
-      var p = k.split('-').map(Number);
-      return '<button class="nl' + (k === cur ? ' on' : '') + '" data-k="' + k + '"><b>' + p[0] + '年' + p[1] + '月' + p[2] + '日 星期' +
-        WEEK[new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay()] + (hasDraft(k) ? ' · 未保存' : '') + '</b><span>' + esc(noteText(k)) + '</span></button>';
-    }).join('') : '';
+  function cnDate(t) { var p = t.split('-').map(Number); return p[0] + '年' + p[1] + '月' + p[2] + '日'; }
+  // 写下日期与对错：只针对已保存的备注
+  function renderMeta() {
+    var k = key(S.y, S.m, S.d), m = meta[k] || {}, has = !!notes[k];
+    $('noteMeta').hidden = !has || (!token && !m.t && !m.v);
+    $('noteDate').textContent = (m.t ? '写于 ' + cnDate(m.t) : '') + (m.e ? ' · 修改于 ' + cnDate(m.e) : '');
+    $('verdict').className = m.v || ''; $('verdict').textContent = m.v === 'right' ? '✓ 正确' : m.v === 'wrong' ? '✗ 错误' : '';
+    document.querySelectorAll('.vbtns button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.v === m.v); b.setAttribute('aria-pressed', b.dataset.v === m.v);
+    });
   }
   function renderAll() { clampYear(); if (S.d > daysIn(S.y, S.m)) S.d = daysIn(S.y, S.m); renderCalendar(); renderShichen(); renderDetail(); renderNote(); }
 
@@ -431,6 +450,18 @@
     for (var k in o) if (/^\d{4}-\d{2}-\d{2}$/.test(k) && typeof o[k] === 'string') r[k] = o[k];
     return r;
   }
+  function cleanMeta(o) {
+    var r = {}, D = /^\d{4}-\d{2}-\d{2}$/;
+    if (o && typeof o === 'object') for (var k in o) if (D.test(k) && o[k]) {
+      var m = o[k], c = {};
+      if (D.test(m.t)) c.t = m.t;
+      if (D.test(m.e)) c.e = m.e;
+      if (m.v === 'right' || m.v === 'wrong') c.v = m.v;
+      r[k] = c;
+    }
+    return r;
+  }
+  function todayBj() { return new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10); }
   function ghError(status) {
     var e = new Error(status === 401 ? '钥匙无效或已过期，请重新登录' : status === 403 || status === 404 ? '这把钥匙没有写入权限' : 'GitHub 出错（' + status + '）');
     e.status = status; return e;
@@ -440,50 +471,75 @@
     var h = { Accept: 'application/vnd.github+json' };
     if (auth) h.Authorization = 'Bearer ' + auth;
     var r = await fetch(API + '?ref=notes', { headers: h, cache: 'no-store' });
-    if (r.status === 404) return { notes: {}, sha: null };
+    if (r.status === 404) return { notes: {}, meta: {}, sha: null };
     if (!r.ok) throw ghError(r.status);
     var j = await r.json();
     if (!j.content && j.size) throw new Error('备注文件太大');
-    return { notes: cleanNotes(JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g, '')))))), sha: j.sha };
+    var o = JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\s/g, '')))));
+    return { notes: cleanNotes(o), meta: cleanMeta(o._meta), sha: j.sha };
   }
   var version = 0;  // 保存成功后作废更早发出的读取
   async function loadNotes() {
     var v = version, got;
-    try { got = (await fetchNotes('')).notes; }
+    try { got = await fetchNotes(''); }
     catch (e) {
-      try { var r = await fetch(RAW, { cache: 'no-store' }); if (!r.ok) throw 0; got = cleanNotes(await r.json()); }
+      try { var r = await fetch(RAW, { cache: 'no-store' }); if (!r.ok) throw 0; var o = await r.json(); got = { notes: cleanNotes(o), meta: cleanMeta(o._meta) }; }
       catch (x) { if (v === version) $('saved').textContent = '暂时读不到备注，请稍后刷新'; return; }
     }
     if (v !== version) return;
-    notes = got; renderCalendar(); renderNote();
+    notes = got.notes; meta = got.meta; renderCalendar(); renderNote();
   }
   // 只改当天这一条，其余以 GitHub 上最新的为准；遇到冲突就重读再试
-  async function publish(k, text) {
+  async function publish(k, change) {
     for (var i = 0; ; i++) {
       var cur = await fetchNotes(token);
-      if (text.trim()) cur.notes[k] = text; else delete cur.notes[k];
-      var body = { message: '备注 ' + k, branch: 'notes', content: btoa(unescape(encodeURIComponent(JSON.stringify(cur.notes, null, 2)))) };
+      change(cur.notes, cur.meta);
+      var body = { message: '备注 ' + k, branch: 'notes', content: btoa(unescape(encodeURIComponent(JSON.stringify(Object.assign({}, cur.notes, { _meta: cur.meta }), null, 2)))) };
       if (cur.sha) body.sha = cur.sha;
       var r = await fetch(API, { method: 'PUT', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token }, body: JSON.stringify(body) });
-      if (r.ok) return cur.notes;
+      if (r.ok) { notes = cur.notes; meta = cur.meta; version++; return; }
       if (r.status !== 409 || i >= 3) throw ghError(r.status);
       await new Promise(function (f) { setTimeout(f, 500 * (i + 1)); });
     }
   }
+  function failText(e) { return '没有保存：' + (e.status ? e.message : e instanceof TypeError ? '网络连接失败' : e.message); }
+  var busy = false;  // 一次只保存一项
+  function setBusy(on) { busy = on; document.querySelectorAll('#saveNote, .vbtns button').forEach(function (b) { b.disabled = on; }); }
+  document.querySelector('.vbtns').onclick = async function (e) {
+    var b = e.target.closest('button'); if (!b || busy) return;
+    var k = key(S.y, S.m, S.d), v = b.classList.contains('on') ? '' : b.dataset.v, msg;  // 再按一次取消
+    setBusy(true); $('saved').textContent = '保存中……';
+    try {
+      await publish(k, function (n, m) {
+        if (!n[k]) throw new Error('这条备注已不存在');
+        m[k] = m[k] || {}; if (v) m[k].v = v; else delete m[k].v;
+      });
+      renderCalendar(); renderNote(); msg = v ? '已标记为' + (v === 'right' ? '正确' : '错误') : '已取消标记';
+    } catch (x) { msg = failText(x); }
+    setBusy(false);
+    if (k === key(S.y, S.m, S.d)) $('saved').textContent = msg; else alert(k + ' ' + msg);
+  };
   $('note').oninput = function () {
     drafts[key(S.y, S.m, S.d)] = this.value;
     $('saved').textContent = storeDrafts() ? '未保存（只有你看得到）' : '未保存';
-    renderCalendar(); renderNoteList();
+    renderCalendar();
   };
   $('saveNote').onclick = async function () {
     var b = this, k = key(S.y, S.m, S.d), text = $('note').value, msg;
-    b.disabled = true; b.textContent = '保存中……';
+    if (busy) return;
+    setBusy(true); b.textContent = '保存中……';
     try {
-      notes = await publish(k, text); version++;
+      await publish(k, function (n, m) {
+        if (!text.trim()) { delete n[k]; delete m[k]; return; }
+        var d = todayBj();
+        if (!n[k]) m[k] = { t: d };
+        else if (n[k] !== text) { m[k] = m[k] || {}; if (m[k].t !== d) m[k].e = d; }
+        n[k] = text;
+      });
       if (drafts[k] === text) { delete drafts[k]; storeDrafts(); }
       renderCalendar(); renderNote(); msg = '已保存，所有人可见';
-    } catch (e) { msg = '没有保存：' + (e.status ? e.message : e instanceof TypeError ? '网络连接失败' : e.message); }
-    b.disabled = false; b.textContent = '保存';
+    } catch (e) { msg = failText(e); }
+    setBusy(false); b.textContent = '保存';
     if (k === key(S.y, S.m, S.d)) $('saved').textContent = msg; else alert(k + ' ' + msg);
   };
   $('keyBtn').onclick = function () {
@@ -505,14 +561,10 @@
     var kept = true; try { localStorage.setItem(TOKEN_KEY, t); } catch (x) { kept = false; }
     renderCalendar(); renderNote(); $('saved').textContent = kept ? '已登录' : '已登录（浏览器不允许存储，下次要重新登录）';
   };
-  $('noteList').onclick = function (e) {
-    var b = e.target.closest('.nl'); if (!b) return;
-    var p = b.dataset.k.split('-').map(Number); S.y = p[0]; S.m = p[1]; S.d = p[2]; renderAll();
-  };
   // 回到页面时读取最新备注
   document.addEventListener('visibilitychange', function () { if (!document.hidden) loadNotes(); });
   $('exp').onclick = function () {
-    var blob = new Blob([JSON.stringify(notes, null, 2)], { type: 'application/json' });
+    var blob = new Blob([JSON.stringify(Object.assign({}, notes, { _meta: meta }), null, 2)], { type: 'application/json' });
     var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
     a.download = '万年历备注-' + key(now.getFullYear(), now.getMonth() + 1, now.getDate()) + '.json'; a.click();
   };
